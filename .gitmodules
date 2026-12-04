@@ -16,3 +16,9 @@
 [submodule "extensions/android"]
 	path = extensions/android
 	url = git@github.com:NaeroGuard/android-extensions.git
+[submodule "extensions/web/firefox"]
+	path = extensions/web/firefox
+	url = git@github.com:NaeroGuard/firefox-extensions.git
+[submodule "extensions/web/chromium"]
+	path = extensions/web/chromium
+	url = git@github.com:NaeroGuard/chromium-extensions.git

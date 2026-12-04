@@ -2,7 +2,14 @@
 
 ## 1. Projektziel & Grundprinzipien
 
-**NaeroGuard** ist ein plattformübergreifender, systemweiter Ad- und Tracker-Blocker für Apple-Plattformen (iOS, iPadOS, macOS, visionOS) und Android (sowie optionale Desktop-Unterstützung).
+**NaeroGuard** ist ein plattformübergreifender, systemweiter Ad- und Tracker-Blocker für Apple-Plattformen (iOS, iPadOS, macOS, visionOS) und Android.
+
+**Unterstützte Browser:**
+
+- **Safari** (iOS, iPadOS, macOS, visionOS) – via 6× Safari Content Blocker + Safari Web Extension
+- **Firefox** (Desktop & Android) – via WebExtension (Manifest V3 / `browser_specific_settings`)
+- **Chrome & Chromium-basierte Browser** (Chrome, Edge, Brave, Vivaldi, Opera u. a.; Desktop & Android) – via WebExtension (Manifest V3, `declarativeNetRequest`)
+- **Desktop-Browser allgemein:** Firefox und Chromium-basierte Browser auf macOS, Windows und Linux; Safari über die native macOS-App.
 
 - **Multi-Repo + Umbrella-Workspace:** Jede Hauptkomponente liegt in einem eigenen Git-Repository und wird über ein zentrales Umbrella-Repository (via Git Submodules und `justfile`) orchestriert, sodass jede Komponente isoliert entwickelt und getestet werden kann.
 - **App-Stack:** **Tauri v2** (Rust-Backend `src-tauri` für System-APIs, HTTP-Fetch, SQLite und Core-Kompilierung) kombiniert mit **Svelte 5** (Runes `$state`/`$derived`, TypeScript, Tailwind CSS, `shadcn-svelte`) für das reaktive Frontend.
@@ -36,8 +43,11 @@ naeroguard/                     # [Repo 0: Umbrella / Meta-Repo] (.gitmodules, j
     │   ├── PacketTunnel/       # NEPacketTunnelProvider (VPN / lokaler DNS-Proxy via C-FFI)
     │   ├── SafariBlocker1..6/  # 6x ContentBlockerRequestHandler Extensions
     │   └── SafariWebExt/       # 1x Safari Web Extension (Popup UI & App-Group-Sync)
-    └── android/                # [Repo 4: naeroguard-android-extensions] System-Services für Android
-        └── VpnService/         # Android VpnService (TUN-Interface -> JNI/C-FFI -> Rust Matcher)
+    ├── android/                # [Repo 4: naeroguard-android-extensions] System-Services für Android
+    │   └── VpnService/         # Android VpnService (TUN-Interface -> JNI/C-FFI -> Rust Matcher)
+    └── web/                    # [Repo 5: naeroguard-web-extension] WebExtension (MV3)
+        ├── firefox/            # Firefox (Desktop & Android) – `browser_specific_settings`
+        └── chromium/           # Chrome & Chromium-basierte Browser (Desktop & Android) – `declarativeNetRequest`
 
 ```
 
@@ -115,7 +125,7 @@ Um das harte **15-MB-RAM-Limit** der iOS `NetworkExtension` sicher einzuhalten:
 - Nutzt konsequent Svelte 5 Runes (`$state`, `$derived`, `$effect`) und kommuniziert ausschließlich über typsichere `invoke()`-Calls mit `src-tauri`.
 - Views: Dashboard (VPN-Toggle & Live-Statistiken), Filterlisten-Manager (Subscriptions hinzufügen/aktualisieren), Custom-Rules-Editor und Settings.
 
-### Phase 3: System-Extensions (`extensions/apple/` & `extensions/android/` – Repos 3 & 4)
+### Phase 3: System-Extensions (`extensions/apple/`, `extensions/android/` & `extensions/web/` – Repos 3, 4 & 5)
 
 1. **Apple (`extensions/apple/`):**
 
@@ -129,6 +139,14 @@ Um das harte **15-MB-RAM-Limit** der iOS `NetworkExtension` sicher einzuhalten:
 2. **Android (`extensions/android/`):**
 
 - **VPN (`VpnService`):** Lokales TUN-Interface, parst ausgehende IPv4/IPv6-UDP-DNS-Pakete, prüft Domains via JNI/C-FFI gegen `dns_rules.bin`.
+
+3. **Web (`extensions/web/`):**
+
+- **Gemeinsame MV3-Basis:** Eine Manifest-V3-WebExtension, die die vom Core kompilierten Regeln (`blocker_1..6.json` bzw. `dns_rules.bin`-Export) als Filter-Rules einliest; Desktop (macOS, Windows, Linux) und Android.
+
+- **Firefox (`firefox/`):** Lädt in Firefox (Desktop & Android); nutzt `browser_specific_settings`, `declarativeNetRequest` mit `declarativeNetRequestFeedback`/Session-Rules für Quick-Whitelist und optionale `webRequest`-Fallbacks.
+
+- **Chromium (`chromium/`):** Lädt in Chrome & Chromium-basierte Browser (Edge, Brave, Vivaldi, Opera u. a.; Desktop & Android); nutzt `declarativeNetRequest` (Dynamic/Session-Rules) plus `chrome.storage`-Sync für Whitelist-Änderungen, die per Native Messaging / App-Group-Sync in die Main-App zurückfließen.
 
 ---
 

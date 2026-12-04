@@ -7,12 +7,12 @@
 **Unterstützte Browser:**
 
 - **Safari** (iOS, iPadOS, macOS, visionOS) – via 6× Safari Content Blocker + Safari Web Extension
-- **Firefox** (Desktop & Android) – via WebExtension (Manifest V2 / `browser_specific_settings`)
-- **Chrome & Chromium-basierte Browser** (Chrome, Edge, Brave, Vivaldi, Opera u. a.; Desktop & Android) – via WebExtension (Manifest V3, `declarativeNetRequest`)
+- **Firefox** (Desktop & Android) – via WebExtension (Manifest V2 / `browser_specific_settings`) **Svelte 5** (Runes `$state`/`$derived`, TypeScript, Tailwind CSS, `shadcn-svelte` (`--preset b7TymihraM`))
+- **Chrome & Chromium-basierte Browser** (Chrome, Edge, Brave, Vivaldi, Opera u. a.; Desktop & Android) – via WebExtension (Manifest V3, `declarativeNetRequest`) **Svelte 5** (Runes `$state`/`$derived`, TypeScript, Tailwind CSS, `shadcn-svelte` (`--preset b7TymihraM`))
 - **Desktop-Browser allgemein:** Firefox und Chromium-basierte Browser auf macOS, Windows und Linux; Safari über die native macOS-App.
 
 - **Multi-Repo + Umbrella-Workspace:** Jede Hauptkomponente liegt in einem eigenen Git-Repository und wird über ein zentrales Umbrella-Repository (via Git Submodules und `justfile`) orchestriert, sodass jede Komponente isoliert entwickelt und getestet werden kann.
-- **App-Stack:** **Tauri v2** (Rust-Backend `src-tauri` für System-APIs, HTTP-Fetch, SQLite und Core-Kompilierung) kombiniert mit **Svelte 5** (Runes `$state`/`$derived`, TypeScript, Tailwind CSS, `shadcn-svelte`) für das reaktive Frontend.
+- **App-Stack:** **Tauri v2** (Rust-Backend `src-tauri` für System-APIs, HTTP-Fetch, SQLite und Core-Kompilierung) kombiniert mit **Svelte 5** (Runes `$state`/`$derived`, TypeScript, Tailwind CSS, `shadcn-svelte` (`--preset b7TymihraM`)) für das reaktive Frontend.
 - **Single Core:** Die gesamte Parsing-, Compiling- und Matching-Logik lebt in einer einzigen, zustandslosen Rust-Library (`naeroguard-core`), die direkt in `src-tauri` gelinkt und per C-ABI an die System-Extensions angebunden wird.
 - **100 % Lokal & Offline:** Keine Cloud-Server. Die Haupt-App kompiliert Filterlisten vor; System-Extensions lesen diese hochoptimiert und autark.
 
@@ -120,10 +120,28 @@ Um das harte **15-MB-RAM-Limit** der iOS `NetworkExtension` sicher einzuhalten:
 
 - Stellt Tauri Mobile Plugins (Swift/Kotlin) bereit, um den App-Group-Pfad auszulesen, den VPN-Status zu schalten und `SFContentBlockerManager.reloadContentBlocker` für alle 6 Safari-Extensions anzustoßen.
 
+**Verwendete Tauri-v2-Plugins (installiert & verdrahtet):**
+
+- [file-system](https://tauri.app/plugin/file-system/) – (`tauri-plugin-fs`) Lese-/Schreibzugriff auf den App-Container (kompilierte Blocklist-Dateien)
+- [store](https://tauri.app/plugin/store/) – (`tauri-plugin-store`) Persistenz kleiner Daten (Filterlisten-URLs, Custom Rules)
+- [persisted-scope](https://tauri.app/plugin/persisted-scope/) – (`tauri-plugin-persisted-scope`) merkt sich FS-Berechtigungs-Scope über Neustarts hinweg
+- [os-info](https://tauri.app/plugin/os-info/) – (`tauri-plugin-os`) Geräte- und Betriebssystem-Infos
+- [notification](https://tauri.app/plugin/notification/) – (`tauri-plugin-notification`) lokale Benachrichtigungen (z. B. „Liste aktualisiert")
+- [logging](https://tauri.app/plugin/logging/) – (`tauri-plugin-log`) `log`-Kanal in Konsole/Datei
+- [HTTP Client](https://tauri.app/plugin/http-client/) – (`tauri-plugin-http`) Make HTTP requests with the http plugin.
+- [SQL](https://tauri.app/plugin/sql/) – (`tauri-plugin-sql`) Plugin providing an interface for the frontend to communicate with SQL databases through [sqlx](https://github.com/launchbadge/sqlx). It supports the SQLite, MySQL and PostgreSQL drivers, enabled by a Cargo feature.
+- [clipboard](https://tauri.app/plugin/clipboard/) – (`tauri-plugin-clipboard-manager`) Zwischenablage (Regeln kopieren)
+- [autostart](https://tauri.app/plugin/autostart/) – (`tauri-plugin-autostart`) mit System starten; **nur Desktop-T Targets**
+- [biometric](https://tauri.app/plugin/biometric/) – (`tauri-plugin-biometric`) Face ID / Fingerabdruck; **nur iOS/Android**
+- [haptics](https://tauri.app/plugin/haptics/) – (`tauri-plugin-haptics`) haptisches Feedback; **nur iOS/Android**
+
+Platform-Gating: `biometric`/`haptics` sind in `Cargo.toml` unter `cfg(any(target_os = "android", target_os = "ios"))`, `autostart` unter `cfg(not(any(...)))` deklariert; die Capability-Dateien (`capabilities/{macos,linux,windows,ios,android}.json`) enthalten jeweils nur die Permissions des eigenen Targets.
+
 2. **Svelte 5 Frontend (`src/`):**
 
 - Nutzt konsequent Svelte 5 Runes (`$state`, `$derived`, `$effect`) und kommuniziert ausschließlich über typsichere `invoke()`-Calls mit `src-tauri`.
 - Views: Dashboard (VPN-Toggle & Live-Statistiken), Filterlisten-Manager (Subscriptions hinzufügen/aktualisieren), Custom-Rules-Editor und Settings.
+- **UI (App):** _Styling_ nach **AdGuard Home** – dunkles Dashboard, Sidebar-Navigation, große Stat-Karten, Tabellen/Zeilenlisten. _Funktionsumfang_ nach **AdGuard Home** (Dashboard mit Status-Statistiken, Filterlisten-Verwaltung, Abfrageprotokoll/Prüfer) und der **uBlock-Origin-Settings-Seite** (Filterlisten mit Aktiv-Toggle pro Liste, „My filters"-Regeltextarea, Whitelist-Bereich). Der uBlock-_Popup_-Stil bleibt ausschließlich dem Browser-Extension-Popup (Repo 5, `extensions/web/`) vorbehalten.
 
 ### Phase 3: System-Extensions (`extensions/apple/`, `extensions/android/` & `extensions/web/` – Repos 3, 4 & 5)
 

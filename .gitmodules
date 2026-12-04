@@ -1,0 +1,12 @@
+[submodule "app"]
+	path = app
+	url = git@github.com:NaeroGuard/app.git
+	ignore = dirty
+[submodule "core"]
+	path = core
+	url = git@github.com:NaeroGuard/core.git
+	ignore = dirty
+[submodule "logo"]
+	path = logo
+	url = git@github.com:NaeroGuard/logo.git
+	ignore = dirty

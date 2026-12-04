@@ -1,21 +1,24 @@
-# Architektur- & Implementierungsplan: NaeroGuard (Rust + Expo Exact)
+# Architektur- & Implementierungsplan: NaeroGuard (Multi-Repo Meta-Workspace + Rust + Expo Exact)
 
 ## 1. Projektziel & Grundprinzipien
 
 **NaeroGuard** ist ein plattformübergreifender, systemweiter Ad- und Tracker-Blocker für Apple-Plattformen (iOS, iPadOS, macOS, visionOS) und Android.
 
-- **UI-Framework:** [Expo Exact](https://github.com/expo/exact) (`app.contract` für deklarative, native UI auf UIKit, AppKit und Android Material 3)[cite: 3].
-- **Zero App-JS/TS:** Die App-Logik und Datenanbindung laufen über eine native **Rust Data Crate** direkt an Exacts Data-Seam (keine TypeScript/Hermes-Runtime in der App)[cite: 3]. _(Hinweis: Bun wird nur lokal auf dem Entwicklungsrechner für die Exact-CLI/Build-Skripte genutzt)[cite: 3]._
-- **Single Core:** Die gesamte Parsing-, Compiling- und Matching-Logik lebt in einer einzigen, zustandslosen Rust-Library (`naeroguard-core`)[cite: 4].
-- **100 % Lokal & Offline:** Keine Cloud-Server[cite: 4]. Die Haupt-App kompiliert Filterlisten vor; System-Extensions lesen diese hochoptimiert und autark[cite: 4].
+- **Multi-Repo + Umbrella-Workspace:** Jede Hauptkomponente liegt in einem eigenen Git-Repository und wird über ein zentrales Meta-/Umbrella-Repository (via Git Submodules oder `just`-Bootstrap) eingebunden, sodass jede Komponente isoliert entwickelt und getestet werden kann.
+- **UI-Framework:** [Expo Exact](https://github.com/expo/exact) (`app.contract` für deklarative, native UI auf UIKit, AppKit und Android Material 3).
+- **Zero App-JS/TS:** Die App-Logik und Datenanbindung laufen über eine native **Rust Data Crate** direkt an Exacts Data-Seam (keine TypeScript/Hermes-Runtime in der App). _(Bun wird ausschließlich lokal auf dem Entwicklungsrechner für die Exact-CLI/Build-Skripte genutzt)._
+- **Single Core:** Die gesamte Parsing-, Compiling- und Matching-Logik lebt in einer einzigen, zustandslosen Rust-Library (`naeroguard-core`).
+- **100 % Lokal & Offline:** Keine Cloud-Server. Die Haupt-App kompiliert Filterlisten vor; System-Extensions lesen diese hochoptimiert und autark.
 
 ---
 
-## 2. Repository-Struktur (Monorepo)
+## 2. Repository-Architektur (Umbrella-Repo + Sub-Repos)
+
+Das Umbrella-Repository (`naeroguard`) bindet die eigenständigen Sub-Repositories über Git Submodules (bzw. identische relative Verzeichnispfade) ein:
 
 ```text
-naeroguard/
-├── core/                       # Gemeinsame Rust-Bibliothek (naeroguard-core)
+naeroguard/                     # [Repo 0: Umbrella / Meta-Repo] (.gitmodules, justfile, CI-Orchestrierung)
+├── core/                       # [Repo 1: naeroguard-core] Eigenständige Rust-Library
 │   ├── Cargo.toml
 │   └── src/
 │       ├── lib.rs              # Rust-API & C-FFI Exports (für Extensions & Exact)
@@ -23,21 +26,26 @@ naeroguard/
 │       ├── compiler.rs         # Kompiliert DNS-Trie in kompaktes Binärformat
 │       ├── matcher.rs          # Zero-Copy / mmap Reader für den Binär-Trie
 │       └── safari.rs           # Konvertiert Browser-Regeln in 6 Safari-JSON-Chunks
-├── app/                        # Expo Exact Projekt (UI & Data Seam)
+├── app/                        # [Repo 2: naeroguard-app] Expo Exact Projekt (UI & Data Seam)
 │   ├── app.json                # Exact Manifest (Permissions, Native Modules, Hosts)
 │   ├── app.contract            # Deklarative UI (Listen, Custom Rules, Status, Settings)
 │   ├── app.test.contract       # Deterministische UI- & Integrationstests
-│   ├── logic/                  # Rust Data Crate für Exact (bindet `core/` ein, SQLite-Storage)
+│   ├── logic/                  # Rust Data Crate für Exact (referenziert `../core` via Cargo path/git)
 │   └── .exact/shells/          # Generierte native Host-Projekte (Apple & Android)
-└── extensions/                 # Plattform-spezifische System-Extensions (dünne Wrapper)
-    ├── apple/
-    │   ├── PacketTunnel/       # NEPacketTunnelProvider (VPN / lokaler DNS-Proxy via C-FFI)
-    │   ├── SafariBlocker1..6/  # 6x ContentBlockerRequestHandler Extensions
-    │   └── SafariWebExt/       # 1x Safari Web Extension (Popup UI & App-Group-Sync)
-    └── android/
-        └── VpnService/         # Android VpnService (TUN-Interface -> JNI/C-FFI -> Rust Matcher)
+├── apple-extensions/           # [Repo 3: naeroguard-apple-extensions] System-Extensions für Apple
+│   ├── PacketTunnel/           # NEPacketTunnelProvider (VPN / lokaler DNS-Proxy via C-FFI)
+│   ├── SafariBlocker1..6/      # 6x ContentBlockerRequestHandler Extensions
+│   └── SafariWebExt/           # 1x Safari Web Extension (Popup UI & App-Group-Sync)
+└── android-extensions/         # [Repo 4: naeroguard-android-extensions] System-Services für Android
+    └── VpnService/             # Android VpnService (TUN-Interface -> JNI/C-FFI -> Rust Matcher)
 
 ```
+
+### Referenzierungs-Regeln zwischen den Repos
+
+- **`app/logic/Cargo.toml`** referenziert `naeroguard-core` primär über den relativen Pfad `path = "../../core"` (für schnelle lokale Entwicklung im Umbrella-Repo) mit sauberem Fallback auf die Git-URL für isolierte CI-Builds.
+- **Native Extensions (`apple-extensions/` & `android-extensions/`)** binden `naeroguard-core` ausschließlich über die vorkompilierten Binär-Artefakte (`.xcframework` für Apple, `.so` + C-Header für Android) ein, die vom Umbrella-`justfile` in ein definiertes Build-/Artifact-Verzeichnis (`../core/target/dist/`) exportiert werden.
+- **Eigenständigkeit:** Jedes Sub-Repo besitzt eine eigene `README.md`, eigene Tests (`cargo test`, `exact.mjs test`) und kann ohne die anderen UI-Repos gebaut werden.
 
 ---
 
@@ -67,11 +75,11 @@ Um das harte **15-MB-RAM-Limit** der iOS `NetworkExtension` sicher einzuhalten:
 
 ### Aufgabe D: Schnittstellen (`lib.rs`)
 
-1. **Idiomatische Rust-API** (für die Exact Data Crate in `app/logic/`):
+1. **Idiomatische Rust-API** (für `app/logic/`):
 
 - `compile_all(raw_lists: &[String], custom_rules: &[String], output_dir: &Path) -> Result<CompileStats, CoreError>`
 
-2. **Schlanke C-ABI (`extern "C"`)** (für die minimalen iOS/Android VPN-Extensions ohne schweren Runtime-Overhead):
+2. **Schlanke C-ABI (`extern "C"`)** (für `apple-extensions/` und `android-extensions/`):
 
 - `ng_matcher_load(bin_path: *const c_char) -> *mut DnsMatcher`
 - `ng_matcher_check(matcher: *const DnsMatcher, domain: *const c_char) -> bool`
@@ -79,45 +87,39 @@ Um das harte **15-MB-RAM-Limit** der iOS `NetworkExtension` sicher einzuhalten:
 
 ---
 
-## 4. Plattform- & UI-Implementierung
+## 4. Implementierungs-Phasen
 
-### Phase 1: Rust-Core (`core/`)
+### Phase 0: Umbrella-Repo & Submodule-Setup (`naeroguard/`)
 
-1. `core/` als reine Rust-Library mit `memmap2` und `thiserror` aufsetzen.
+1. `.gitmodules` und ein zentrales `justfile` aufsetzen, das alle Sub-Repos initialisiert, `core/` für alle Targets baut (`.xcframework` + Android `.so` via `cargo-ndk`) und die Artefakte für die anderen Repos bereitstellt.
 
-2. Unit-Tests für `splitter`, `compiler`, `matcher` (inkl. Subdomain-Matching und Whitelisting) und `safari` (exakt 6 JSON-Outputs) implementieren.
+### Phase 1: Rust-Core (`core/` – Repo 1)
 
-### Phase 2: Expo Exact App (`app/`)
+1. `core/` als reine Rust-Library mit `memmap2`, `thiserror` und `cbindgen` (für automatische C-Header-Generierung) aufsetzen.
 
-1. **Contract UI (`app.contract`):**
+2. Vollständige Unit-Tests für `splitter`, `compiler`, `matcher` und `safari` (exakt 6 JSON-Outputs) schreiben.
 
-- Native UI ohne hardcoded Farben/Schriftgrößen ("zero tells"), damit UIKit (iOS), AppKit (macOS) und Material 3 (Android) nativ aussehen.
+### Phase 2: Expo Exact App (`app/` – Repo 2)
 
-- Views für: VPN-Status-Toggle, Filterlisten-Verwaltung (URLs hinzufügen/aktivieren), Custom-Rules-Editor und Kompilierungs-Statistiken.
+1. **Contract UI (`app.contract`):** Native UI ohne hardcoded Farben/Schriftgrößen ("zero tells"), damit UIKit (iOS), AppKit (macOS) und Material 3 (Android) nativ aussehen. Views für VPN-Status, Filterlisten-Verwaltung, Custom-Rules-Editor und Statistiken.
 
-2. **Rust Data Seam (`app/logic/`):**
+2. **Rust Data Seam (`app/logic/`):** Verwaltet Filterlisten und Custom Rules über Exacts SQLite-Storage (`app:/data/naeroguard.db`), lädt Listen herunter, ruft `naeroguard_core::compile_all()` auf und schreibt `dns_rules.bin` sowie `blocker_1..6.json` in den geteilten App-Container.
 
-- Verwaltet Filterlisten-Abonnements und Custom Rules über Exacts SQLite-Storage (`app:/data/naeroguard.db`).
+3. **Native Module Bridge (`app.json`):** Dünnes natives Modul (Swift/Kotlin) zum Steuern des VPN-Tunnels, Auslesen des App-Group-Pfads und Triggern von `SFContentBlockerManager.reloadContentBlocker`.
 
-- Lädt Filterlisten per HTTP, ruft `naeroguard_core::compile_all()` auf und schreibt `dns_rules.bin` sowie `blocker_1..6.json` direkt in den geteilten Speicherpfad (App Group auf Apple, interner App-Ordner auf Android).
+### Phase 3: System-Extensions (`apple-extensions/` & `android-extensions/` – Repos 3 & 4)
 
-3. **Native Module Bridge (`app.json`):**
+1. **Apple (`apple-extensions/`):**
 
-- Dünnes natives Modul in Swift/Kotlin, um den VPN-Tunnel zu starten/stoppen, den App-Group-Pfad an Rust zu übergeben und `SFContentBlockerManager.reloadContentBlocker` für alle 6 Safari-Extensions anzustoßen.
+- **6x Safari Content Blocker:** Lesen jeweils `blocker_1.json` bis `blocker_6.json` aus der App Group.
 
-### Phase 3: System-Extensions (`extensions/`)
+- **1x Safari Web Extension:** Popup-UI im Browser für Quick-Whitelist (schreibt in die App Group).
 
-1. **Apple (`apple/`):**
+- **VPN (`NEPacketTunnelProvider`):** Fängt lokale DNS-UDP-Pakete (Port 53) ab, prüft Domains über die C-FFI (`ng_matcher_check`) im `mmap`-Speicher und blockiert oder forwardet.
 
-- **6x Safari Content Blocker:** Minimale Swift-Handler, die jeweils `blocker_1.json` bis `blocker_6.json` aus der App Group laden.
+2. **Android (`android-extensions/`):**
 
-- **1x Safari Web Extension:** Popup-UI im Browser für Quick-Whitelist der aktuellen Domain (schreibt in die App Group).
-
-- **VPN (`NEPacketTunnelProvider`):** Fängt lokale DNS-UDP-Pakete (Port 53) ab, extrahiert die QNAME-Domain, prüft sie über die C-FFI (`ng_matcher_check`) im `mmap`-Speicher und antwortet bei Treffer mit `0.0.0.0` / `NXDOMAIN` (oder leitet saubere Queries an den Upstream-DNS weiter).
-
-2. **Android (`android/`):**
-
-- **VPN (`VpnService`):** Erstellt ein lokales TUN-Interface, parst ausgehende IPv4/IPv6-UDP-DNS-Pakete, prüft Domains via JNI/C-FFI gegen `dns_rules.bin` und blockiert oder forwardet die Pakete.
+- **VPN (`VpnService`):** Lokales TUN-Interface, parst ausgehende IPv4/IPv6-UDP-DNS-Pakete, prüft Domains via JNI/C-FFI gegen `dns_rules.bin`.
 
 ---
 
@@ -125,10 +127,7 @@ Um das harte **15-MB-RAM-Limit** der iOS `NetworkExtension` sicher einzuhalten:
 
 - **Kein App-JS/TS:** Schreibe keinerlei `app.ts` oder React/Vue-Code. Nutze ausschließlich `.contract` für die UI und Rust für die Daten- und Core-Logik.
 
+- **Repo-Isolation beachten:** Hardcode niemals absolute Pfade oder interne Details über Repo-Grenzen hinweg. Nutze ausschließlich die definierte C-ABI/Rust-API und relative Pfade innerhalb der Umbrella-Struktur.
 - **Exact Conventions:** Folge den Exact-Konventionen (`contract build` / `contract types` / `exact.mjs test`) und halte dich an `rules/RULES.md` des Exact-Checkouts.
 
-- **Low-Memory & Safety:** Keine `.unwrap()`-Calls in FFI-Pfaden; sauberes Error-Handling via `thiserror`; minimale Dependencies in `core/`, damit die gelinkte `.xcframework`/`.so`-Library in den Extensions winzig bleibt.
-
-```
-
-```
+- **Low-Memory & Safety:** Keine `.unwrap()`-Calls in FFI-Pfaden; sauberes Error-Handling via `thiserror`; minimale Dependencies in `core/`.

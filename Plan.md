@@ -7,7 +7,7 @@
 **Unterstützte Browser:**
 
 - **Safari** (iOS, iPadOS, macOS, visionOS) – via 6× Safari Content Blocker + Safari Web Extension
-- **Firefox** (Desktop & Android) – via WebExtension (Manifest V3 / `browser_specific_settings`)
+- **Firefox** (Desktop & Android) – via WebExtension (Manifest V2 / `browser_specific_settings`)
 - **Chrome & Chromium-basierte Browser** (Chrome, Edge, Brave, Vivaldi, Opera u. a.; Desktop & Android) – via WebExtension (Manifest V3, `declarativeNetRequest`)
 - **Desktop-Browser allgemein:** Firefox und Chromium-basierte Browser auf macOS, Windows und Linux; Safari über die native macOS-App.
 

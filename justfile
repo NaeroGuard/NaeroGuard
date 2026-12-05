@@ -108,7 +108,42 @@ dist-android: dist-header
     cp target/android/x86_64/release/libnaeroguard_core.so "$OUT/"
     @echo "Android .so -> core/target/dist/android/"
 
+# ── Web Extensions (Repo 5) ─────────────────────────────
+
+# Compile filter lists → dnr_rules.json + firefox_domains.json into extension public/
+export-web:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    OUT=core/target/web-export
+    rm -rf "$OUT"
+    mkdir -p "$OUT"
+    (cd core && cargo run --example export_web -- "target/web-export")
+    mkdir -p extensions/web/chromium/public/rules
+    mkdir -p extensions/web/firefox/public/rules
+    cp "$OUT/dnr_rules.json" extensions/web/chromium/public/rules/
+    cp "$OUT/firefox_domains.json" extensions/web/firefox/public/rules/
+    echo "Web rules -> extensions/web/{chromium,firefox}/public/rules/"
+
+# Build the Chromium MV3 extension (outputs extensions/web/chromium/dist/)
+chromium-build: export-web
+    cd extensions/web/chromium && pnpm install && pnpm build
+
+# Typecheck/lint the Chromium extension
+chromium-check:
+    cd extensions/web/chromium && pnpm install && vp check && pnpm run check
+
+# Build the Firefox MV2 extension (outputs extensions/web/firefox/dist/)
+firefox-build: export-web
+    cd extensions/web/firefox && pnpm install && pnpm build
+
+# Typecheck/lint the Firefox extension
+firefox-check:
+    cd extensions/web/firefox && pnpm install && vp check && pnpm run check
+
 # Remove all build/dist artifacts
 clean:
     cd core && cargo clean
     rm -rf core/target/dist
+    rm -rf core/target/web-export
+    rm -rf extensions/web/chromium/dist
+    rm -rf extensions/web/firefox/dist

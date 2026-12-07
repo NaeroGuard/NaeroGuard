@@ -10,8 +10,7 @@ default: help
 help:
     @just --list
 
-# Initialize/update all git submodules (sync first: older checkouts may
-# still store SSH submodule URLs; the canonical URLs are HTTPS)
+# Initialize/update all git submodules (syncs stored URLs to HTTPS first)
 init:
     git submodule sync --recursive
     git submodule update --init --recursive
@@ -112,11 +111,9 @@ dist-android: dist-header
 
 # ── Web Extensions (Repo 5) ─────────────────────────────
 
-# Compile filter lists → chunked dnr_rules_*.json + firefox_domains.json
-# into extension public/ and sync the Chromium manifest's static
-# rulesets to the generated chunks (Chrome caps a static ruleset at
-# 30k rules; the core writes 25k-rule chunks). Rule updates therefore
-# mean: re-run export-web, rebuild the extensions, reload them unpacked.
+# Compile filter lists into chunked DNR rulesets + Firefox domains and
+# sync the Chromium manifest. Rule updates: re-run export-web, rebuild
+# the extensions, reload them unpacked.
 export-web:
     #!/usr/bin/env bash
     set -euo pipefail

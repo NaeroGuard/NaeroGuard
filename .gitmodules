@@ -1,24 +1,24 @@
 [submodule "app"]
 	path = app
-	url = git@github.com:NaeroGuard/app.git
+	url = https://github.com/NaeroGuard/app.git
 	ignore = dirty
 [submodule "core"]
 	path = core
-	url = git@github.com:NaeroGuard/core.git
+	url = https://github.com/NaeroGuard/core.git
 	ignore = dirty
 [submodule "logo"]
 	path = logo
-	url = git@github.com:NaeroGuard/logo.git
+	url = https://github.com/NaeroGuard/logo.git
 	ignore = dirty
 [submodule "extensions/apple"]
 	path = extensions/apple
-	url = git@github.com:NaeroGuard/apple-extensions.git
+	url = https://github.com/NaeroGuard/apple-extensions.git
 [submodule "extensions/android"]
 	path = extensions/android
-	url = git@github.com:NaeroGuard/android-extensions.git
+	url = https://github.com/NaeroGuard/android-extensions.git
 [submodule "extensions/web/firefox"]
 	path = extensions/web/firefox
-	url = git@github.com:NaeroGuard/firefox-extensions.git
+	url = https://github.com/NaeroGuard/firefox-extensions.git
 [submodule "extensions/web/chromium"]
 	path = extensions/web/chromium
-	url = git@github.com:NaeroGuard/chromium-extensions.git
+	url = https://github.com/NaeroGuard/chromium-extensions.git

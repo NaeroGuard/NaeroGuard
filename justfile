@@ -10,8 +10,9 @@ default: help
 help:
     @just --list
 
-# Initialize/update all git submodules
+# Initialize/update all git submodules (syncs stored URLs to HTTPS first)
 init:
+    git submodule sync --recursive
     git submodule update --init --recursive
 
 # ── Core (Repo 1) ────────────────────────────────────────
@@ -35,13 +36,13 @@ header:
 
 # ── App (Repo 2) ─────────────────────────────────────────
 
-# Install app frontend dependencies
+# Install app frontend dependencies (pnpm via vite-plus)
 app-install:
-    cd app && npm install
+    cd app && pnpm install
 
 # Run app frontend checks (typecheck + tests when configured)
 app-check:
-    cd app && npm run check
+    cd app && pnpm run check
 
 # ── Dist: export binary artifacts for the extensions ─────
 
@@ -110,7 +111,9 @@ dist-android: dist-header
 
 # ── Web Extensions (Repo 5) ─────────────────────────────
 
-# Compile filter lists → dnr_rules.json + firefox_domains.json into extension public/
+# Compile filter lists into chunked DNR rulesets + Firefox domains and
+# sync the Chromium manifest. Rule updates: re-run export-web, rebuild
+# the extensions, reload them unpacked.
 export-web:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -120,8 +123,11 @@ export-web:
     (cd core && cargo run --example export_web -- "target/web-export")
     mkdir -p extensions/web/chromium/public/rules
     mkdir -p extensions/web/firefox/public/rules
-    cp "$OUT/dnr_rules.json" extensions/web/chromium/public/rules/
+    cp "$OUT"/dnr_rules_*.json extensions/web/chromium/public/rules/
+    cp "$OUT/rules_version.json" extensions/web/chromium/public/rules/
+    cp "$OUT/rules_version.json" extensions/web/firefox/public/rules/
     cp "$OUT/firefox_domains.json" extensions/web/firefox/public/rules/
+    (cd extensions/web/chromium && node scripts/sync-manifest.mjs)
     echo "Web rules -> extensions/web/{chromium,firefox}/public/rules/"
 
 # Build the Chromium MV3 extension (outputs extensions/web/chromium/dist/)
